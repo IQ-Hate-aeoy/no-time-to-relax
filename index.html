@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>No Time to Relax — HTML Remake</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <!-- PeerJS for zero-server WebRTC P2P online multiplayer (works directly on GitHub Pages) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+</head>
+<body>
+  <!-- TOP HEADER HUD -->
+  <header class="topbar" id="topbar" hidden>
+    <div class="brand">
+      <span class="brand-badge">⏰</span>
+      <div>
+        <h1>No Time to Relax</h1>
+        <div class="week-pill" id="weekPill">Week 1 / 12</div>
+      </div>
+    </div>
+
+    <div class="ticker" id="newsTicker">Welcome to Metroville!</div>
+
+    <div class="top-actions">
+      <span class="net-badge" id="netBadge" hidden></span>
+      <button class="btn-icon" id="muteBtn" title="Toggle sound (M)">🔊</button>
+      <button class="btn-soft" id="menuBtn">Menu</button>
+    </div>
+  </header>
+
+  <!-- MAIN GAME SHELL -->
+  <main class="game-shell" id="gameShell" hidden>
+    <!-- LEFT: PLAYERS SCOREBOARD -->
+    <aside class="panel players-panel">
+      <div class="panel-head">
+        <h2>Players</h2>
+        <span class="goal-chip" id="goalChip">4 Goals</span>
+      </div>
+      <div id="playersList" class="players-list"></div>
+    </aside>
+
+    <!-- CENTER: TOWN BOARD -->
+    <section class="board-wrap">
+      <div class="board-frame">
+        <svg id="boardSvg" viewBox="0 0 1000 680" aria-label="Metroville town board"></svg>
+        <div class="float-layer" id="floatLayer"></div>
+        <div class="ai-banner" id="aiBanner" hidden>🤖 AI is taking its turn...</div>
+      </div>
+
+      <!-- BOTTOM TIME & QUICK STATS BAR -->
+      <div class="turn-bar" id="turnBar">
+        <div class="time-block">
+          <div class="time-top">
+            <span id="turnOwnerLabel">Your Turn</span>
+            <strong id="timeLabel">60 / 60h</strong>
+          </div>
+          <div class="time-track">
+            <div class="time-fill" id="timeFill"></div>
+          </div>
+        </div>
+
+        <div class="quick-stats" id="quickStats"></div>
+
+        <button class="btn-primary end-btn" id="endTurnBtn">End Week →</button>
+      </div>
+    </section>
+
+    <!-- RIGHT: LOCATION ACTION PANEL -->
+    <aside class="panel action-panel">
+      <div class="tab-row">
+        <button class="tab-btn active" data-tab="loc">Location</button>
+        <button class="tab-btn" data-tab="stats">My Gear</button>
+        <button class="tab-btn" data-tab="log">Log</button>
+      </div>
+      <div id="actionBody" class="action-body"></div>
+    </aside>
+  </main>
+
+  <!-- LOBBY / START SCREEN MODAL -->
+  <div class="overlay" id="lobbyOverlay">
+    <div class="modal lobby-modal">
+      <div class="lobby-hero">
+        <div class="hero-icon">⏰🏙️</div>
+        <h1>No Time to Relax</h1>
+        <p>Out-work, out-study, out-relax, and sabotage your friends before the weeks run out!</p>
+      </div>
+
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-mode="local">Local / vs AI</button>
+        <button class="mode-tab" data-mode="online">Online Multiplayer</button>
+      </div>
+
+      <!-- LOCAL CONFIG -->
+      <div id="localSetup" class="setup-pane">
+        <div class="field-row">
+          <label>Game Length</label>
+          <select id="presetSelect">
+            <option value="quick">Quick — 8 Weeks</option>
+            <option value="standard" selected>Standard — 12 Weeks</option>
+            <option value="marathon">Marathon — 18 Weeks</option>
+          </select>
+        </div>
+
+        <div class="player-slots" id="localSlots"></div>
+
+        <div class="lobby-footer">
+          <button class="btn-soft" id="addSlotBtn">+ Add Player</button>
+          <button class="btn-primary big" id="startLocalBtn">Start Game</button>
+        </div>
+      </div>
+
+      <!-- ONLINE MULTIPLAYER CONFIG -->
+      <div id="onlineSetup" class="setup-pane" hidden>
+        <div class="field-row">
+          <label>Your Display Name</label>
+          <input type="text" id="onlineName" maxlength="16" placeholder="e.g. Alex" value="Player" />
+        </div>
+
+        <div class="online-grid" id="onlineInit">
+          <div class="online-card">
+            <h3>Host a Room</h3>
+            <p>Get a 6-letter code or shareable link for up to 4 friends.</p>
+            <div class="field-row compact">
+              <label>Length</label>
+              <select id="onlinePreset">
+                <option value="quick">Quick (8w)</option>
+                <option value="standard" selected>Standard (12w)</option>
+                <option value="marathon">Marathon (18w)</option>
+              </select>
+            </div>
+            <button class="btn-primary" id="hostBtn">Create Room</button>
+          </div>
+
+          <div class="online-card">
+            <h3>Join a Room</h3>
+            <p>Enter your friend's room code to hop right in.</p>
+            <input type="text" id="joinCodeInput" maxlength="8" placeholder="ROOM CODE" class="code-input" />
+            <button class="btn-accent" id="joinBtn">Join Room</button>
+          </div>
+        </div>
+
+        <div class="online-lobby-box" id="onlineRoomBox" hidden>
+          <div class="room-header">
+            <div>
+              <div class="muted-sm">ROOM CODE</div>
+              <div class="room-code" id="roomCodeDisplay">------</div>
+            </div>
+            <div class="room-btns">
+              <button class="btn-soft" id="copyCodeBtn">Copy Link</button>
+              <button class="btn-soft danger" id="leaveRoomBtn">Leave</button>
+            </div>
+          </div>
+
+          <div class="connected-list" id="connectedList"></div>
+
+          <div class="lobby-footer" id="hostControls" hidden>
+            <label class="inline-check">
+              <input type="checkbox" id="fillAiCheck" checked />
+              Add AI rival if solo
+            </label>
+            <button class="btn-primary big" id="startOnlineBtn">Start Match</button>
+          </div>
+          <div class="muted-sm" id="clientWaiting" hidden>Waiting for the host to start the game...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TURN SUMMARY / EVENT MODAL -->
+  <div class="overlay" id="summaryOverlay" hidden>
+    <div class="modal summary-modal">
+      <div class="summary-tag" id="summaryTag">WEEK WRAP-UP</div>
+      <h2 id="summaryTitle">Turn Complete!</h2>
+      <ul class="summary-list" id="summaryList"></ul>
+      <div class="summary-next" id="summaryNext"></div>
+      <button class="btn-primary big" id="summaryOkBtn">Let's Go!</button>
+    </div>
+  </div>
+
+  <!-- VICTORY MODAL -->
+  <div class="overlay" id="winOverlay" hidden>
+    <div class="modal win-modal">
+      <div class="trophy">🏆</div>
+      <h1 id="winTitle">Winner!</h1>
+      <p id="winSub"></p>
+      <div class="standings" id="standingsList"></div>
+      <div class="lobby-footer center">
+        <button class="btn-primary big" id="playAgainBtn">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script src="src/audio.js"></script>
+  <script src="src/data.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/net.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
